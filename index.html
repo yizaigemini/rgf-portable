@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<!-- Built with ❤️ by 乙仔 -->
+<html lang="zh-Hant" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Built with ❤️ by 乙仔">
+<meta name="color-scheme" content="dark light">
+<title>rgf-portable — ripgrep + fzf 免安裝搜尋加速包</title>
+<meta name="description" content="把 ripgrep 與 fzf 打包成一個 4 MB 的免安裝資料夾，雙擊 install.bat 就能在任何 Windows 電腦（不需要管理員權限）擁有快速的全文搜尋與互動式模糊選擇。">
+<script>
+/* 在繪製前套用已儲存的主題與字級，避免閃爍（FOUC） */
+(function () {
+  try {
+    var t = localStorage.getItem('rgf:theme');
+    if (!t) {
+      t = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    }
+    document.documentElement.setAttribute('data-theme', t);
+    var fs = parseFloat(localStorage.getItem('rgf:font'));
+    if (fs >= 0.8 && fs <= 1.4) {
+      document.documentElement.style.setProperty('--fs', fs.toFixed(2));
+    }
+  } catch (e) { /* localStorage 被封鎖時沿用預設 */ }
+})();
+</script>
+<style>
+  :root{
+    --fs:1;
+    --radius:14px;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;
+
+    /* 深色（預設） */
+    --bg:#090d12;
+    --bg-soft:#0d131b;
+    --card:#101822;
+    --card-grad-1:rgba(20,30,42,.92);
+    --card-grad-2:rgba(13,19,27,.92);
+    --line:#1d2a38;
+    --line-soft:#16212c;
+    --line-hover:#2b4155;
+    --fg:#e7eef6;
+    --muted:#8ea2b8;
+    --accent:#4ade80;
+    --accent-2:#5eead4;
+    --blue:#60a5fa;
+    --amber:#fbbf24;
+    --glow-1:rgba(74,222,128,.13);
+    --glow-2:rgba(96,165,250,.12);
+    --glow-3:rgba(94,234,212,.07);
+    --nav-bg:rgba(9,13,18,.72);
+    --note-bg:rgba(251,191,36,.06);
+    --note-line:rgba(251,191,36,.28);
+    --note-fg:#e8d9b6;
+    --ok-bg:rgba(74,222,128,.06);
+    --ok-line:rgba(74,222,128,.28);
+    --ok-fg:#cfe8d9;
+    --code-inline-bg:rgba(94,234,212,.08);
+    --btn-primary-fg:#04211a;
+
+    /* 終端機區塊在兩種主題下都維持深色 */
+    --term-bg-1:#0e1621;
+    --term-bg-2:#0a1017;
+    --term-bar-bg:#0b131c;
+    --term-fg:#c9d7e4;
+    --term-title:#5f7386;
+    --shadow:0 30px 70px -40px rgba(0,0,0,.9);
+  }
+
+  /* 淺色 */
+  html[data-theme="light"]{
+    --bg:#f6f8fb;
+    --bg-soft:#eef2f7;
+    --card:#ffffff;
+    --card-grad-1:#ffffff;
+    --card-grad-2:#fbfcfe;
+    --line:#d9e2ec;
+    --line-soft:#e7edf4;
+    --line-hover:#b9c8d8;
+    --fg:#0f1a24;
+    --muted:#54657a;
+    --accent:#0e9f6e;
+    --accent-2:#0f766e;
+    --blue:#1d4ed8;
+    --amber:#b45309;
+    --glow-1:rgba(16,185,129,.10);
+    --glow-2:rgba(59,130,246,.09);
+    --glow-3:rgba(13,148,136,.06);
+    --nav-bg:rgba(246,248,251,.82);
+    --note-bg:rgba(180,83,9,.07);
+    --note-line:rgba(180,83,9,.25);
+    --note-fg:#7c4a06;
+    --ok-bg:rgba(14,159,110,.07);
+    --ok-line:rgba(14,159,110,.25);
+    --ok-fg:#0b5c43;
+    --code-inline-bg:rgba(15,118,110,.10);
+    --btn-primary-fg:#04231a;
+    --shadow:0 24px 60px -36px rgba(15,26,36,.45);
+  }
+
+  *{box-sizing:border-box}
+  html{
+    font-size:calc(16px * var(--fs));   /* 字體大小的基準 */
+    scroll-behavior:smooth;
+  }
+  body{
+    margin:0;
+    font-family:var(--sans);
+    background:var(--bg);
+    color:var(--fg);
+    line-height:1.75;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+    transition:background .25s ease,color .25s ease;
+  }
+  body::before{
+    content:"";
+    position:fixed;
+    inset:0;
+    background:
+      radial-gradient(900px 480px at 12% -8%, var(--glow-1), transparent 60%),
+      radial-gradient(760px 420px at 88% 2%, var(--glow-2), transparent 62%),
+      radial-gradient(600px 400px at 50% 110%, var(--glow-3), transparent 65%);
+    pointer-events:none;
+    z-index:0;
+  }
+  .wrap{position:relative;z-index:1;width:min(1120px,92vw);margin:0 auto}
+
+  /* ---------- nav ---------- */
+  .nav{
+    position:sticky;top:0;z-index:10;
+    backdrop-filter:blur(12px);
+    background:var(--nav-bg);
+    border-bottom:1px solid var(--line-soft);
+  }
+  .nav .wrap{display:flex;align-items:center;gap:14px;min-height:62px;padding:10px 0}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.2px;white-space:nowrap}
+  .logo{
+    width:30px;height:30px;border-radius:9px;display:grid;place-items:center;flex:none;
+    background:linear-gradient(145deg,rgba(74,222,128,.22),rgba(96,165,250,.18));
+    border:1px solid rgba(74,222,128,.35);
+    font-family:var(--mono);font-size:.8125rem;color:var(--accent);
+  }
+  .nav-links{margin-left:auto;display:flex;gap:1.2rem;font-size:.875rem}
+  .nav-links a{color:var(--muted);text-decoration:none;transition:color .15s}
+  .nav-links a:hover{color:var(--fg)}
+
+  /* ---------- 工具列：字體 / 主題 ---------- */
+  .tools{display:flex;align-items:center;gap:6px;margin-left:auto}
+  .nav-links + .tools{margin-left:18px}
+  .tool{
+    appearance:none;cursor:pointer;
+    display:inline-flex;align-items:center;justify-content:center;
+    min-width:34px;height:34px;padding:0 9px;
+    border:1px solid var(--line);border-radius:9px;
+    background:var(--card);color:var(--muted);
+    font-family:var(--mono);font-size:.8125rem;line-height:1;
+    transition:color .15s,border-color .15s,background .15s,transform .12s;
+  }
+  .tool:hover{color:var(--fg);border-color:var(--line-hover);transform:translateY(-1px)}
+  .tool:active{transform:translateY(0)}
+  .tool:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .tool[disabled]{opacity:.32;cursor:not-allowed;transform:none}
+  .tool .glyph{font-size:.9375rem}
+  html[data-theme="dark"] .icon-sun{display:inline}
+  html[data-theme="dark"] .icon-moon{display:none}
+  html[data-theme="light"] .icon-sun{display:none}
+  html[data-theme="light"] .icon-moon{display:inline}
+
+  /* ---------- hero ---------- */
+  .hero{padding:4.5rem 0 2.5rem}
+  .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:3rem;align-items:center}
+  .eyebrow{
+    display:inline-flex;align-items:center;gap:.5rem;
+    font-size:.8125rem;color:var(--accent-2);
+    border:1px solid var(--ok-line);
+    background:var(--ok-bg);
+    padding:.3rem .75rem;border-radius:999px;margin-bottom:1.25rem;
+  }
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent)}
+  h1{
+    font-size:clamp(1.875rem,4.4vw,3.125rem);
+    line-height:1.2;margin:0 0 1.1rem;letter-spacing:-1px;font-weight:800;
+    word-break:keep-all;
+  }
+  h1 .mono{font-family:var(--mono);color:var(--accent);font-weight:700}
+  .lede{font-size:clamp(.9375rem,1.6vw,1.125rem);color:var(--muted);margin:0 0 1.6rem;max-width:52ch}
+  .lede strong{color:var(--fg);font-weight:600}
+  .badges{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1.9rem}
+  .badge{
+    font-family:var(--mono);font-size:.78125rem;color:var(--muted);
+    border:1px solid var(--line);background:var(--card);
+    padding:.3rem .7rem;border-radius:8px;
+  }
+  .badge b{color:var(--fg);font-weight:600}
+  .cta{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center}
+  .btn{
+    display:inline-flex;align-items:center;gap:.55rem;
+    padding:.75rem 1.4rem;border-radius:11px;text-decoration:none;font-weight:650;font-size:.9375rem;
+    transition:transform .12s ease, box-shadow .2s ease, background .15s;
+  }
+  .btn-primary{background:linear-gradient(140deg,#34d399,#22d3ee);color:var(--btn-primary-fg);box-shadow:0 10px 28px -10px rgba(52,211,153,.7)}
+  .btn-primary:hover{transform:translateY(-2px);box-shadow:0 16px 34px -12px rgba(52,211,153,.85)}
+  .btn-ghost{border:1px solid var(--line);color:var(--fg);background:var(--card)}
+  .btn-ghost:hover{border-color:var(--line-hover);transform:translateY(-2px)}
+
+  /* ---------- terminal ---------- */
+  .term{
+    border:1px solid rgba(255,255,255,.08);border-radius:var(--radius);overflow:hidden;
+    background:linear-gradient(180deg,var(--term-bg-1),var(--term-bg-2));
+    box-shadow:var(--shadow);
+  }
+  .term-bar{
+    display:flex;align-items:center;flex-wrap:nowrap;gap:7px;padding:.6rem .9rem;
+    border-bottom:1px solid rgba(255,255,255,.06);background:var(--term-bar-bg);
+  }
+  .term-bar>span:not(.term-title){width:11px;height:11px;border-radius:50%;flex:none}
+  .term-bar .r{background:#ff5f57}.term-bar .y{background:#febc2e}.term-bar .g{background:#28c840}
+  .term-title{
+    margin-left:.5rem;font-family:var(--mono);font-size:.75rem;color:var(--term-title);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .term pre{
+    margin:0;padding:1.1rem 1.1rem 1.25rem;font-family:var(--mono);font-size:.8125rem;line-height:1.85;
+    color:var(--term-fg);overflow-x:auto;
+  }
+  .p{color:#4ade80}
+  .c{color:#e7eef6}
+  .o{color:#7f93a8}
+  .hi{color:#fbbf24}
+  .file{color:#60a5fa}
+  .cursor{display:inline-block;width:8px;height:15px;background:#4ade80;vertical-align:-2px;animation:blink 1.15s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+
+  /* ---------- sections ---------- */
+  section{padding:4rem 0}
+  .sec-head{margin-bottom:2.1rem}
+  .kicker{font-family:var(--mono);font-size:.78125rem;letter-spacing:1.6px;text-transform:uppercase;color:var(--accent-2);margin:0 0 .5rem}
+  h2{font-size:clamp(1.5rem,3vw,2.125rem);margin:0 0 .6rem;letter-spacing:-.4px;word-break:keep-all}
+  .sec-head p{color:var(--muted);margin:0;max-width:62ch}
+
+  .grid{display:grid;gap:1rem}
+  .grid-3{grid-template-columns:repeat(3,1fr)}
+  .grid-2{grid-template-columns:repeat(2,1fr)}
+
+  .card{
+    background:linear-gradient(180deg,var(--card-grad-1),var(--card-grad-2));
+    border:1px solid var(--line);border-radius:var(--radius);
+    padding:1.4rem 1.4rem 1.25rem;transition:border-color .18s, transform .18s;
+  }
+  .card:hover{border-color:var(--line-hover);transform:translateY(-2px)}
+  .ico{
+    width:38px;height:38px;border-radius:10px;display:grid;place-items:center;font-size:1.1875rem;
+    background:var(--ok-bg);border:1px solid var(--ok-line);margin-bottom:.9rem;
+  }
+  .card h3{margin:0 0 .45rem;font-size:1.03125rem}
+  .card p{margin:0;color:var(--muted);font-size:.90625rem}
+  .card code,.step code,.tbl td code,.note code,details code{
+    font-family:var(--mono);font-size:.8125rem;color:var(--accent-2);
+    background:var(--code-inline-bg);padding:1px 5px;border-radius:5px;
+  }
+
+  /* ---------- steps ---------- */
+  .steps{counter-reset:s;display:grid;gap:.9rem}
+  .step{
+    counter-increment:s;position:relative;padding:1.25rem 1.4rem 1.25rem 4rem;
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  }
+  .step::before{
+    content:counter(s);position:absolute;left:1.25rem;top:1.15rem;
+    width:28px;height:28px;border-radius:9px;display:grid;place-items:center;
+    font-family:var(--mono);font-size:.875rem;font-weight:700;color:#052e1b;
+    background:linear-gradient(140deg,#4ade80,#5eead4);
+  }
+  .step h3{margin:0 0 .35rem;font-size:1rem}
+  .step p{margin:0;color:var(--muted);font-size:.90625rem}
+
+  /* ---------- code block ---------- */
+  .code{
+    position:relative;border:1px solid rgba(255,255,255,.08);border-radius:12px;overflow:hidden;
+    background:var(--term-bg-2);margin:1rem 0 0;
+  }
+  .code-hd{
+    display:flex;align-items:center;justify-content:space-between;gap:1rem;
+    padding:.5rem .75rem .5rem .9rem;border-bottom:1px solid rgba(255,255,255,.06);
+    font-family:var(--mono);font-size:.75rem;color:var(--term-title);background:var(--term-bar-bg);
+  }
+  .code pre{margin:0;padding:1rem;overflow-x:auto;font-family:var(--mono);font-size:.8125rem;line-height:1.85;color:var(--term-fg)}
+  .code .cmt{color:#5a6f83}
+  .copy{
+    font-family:var(--mono);font-size:.71875rem;color:#8ea2b8;flex:none;
+    background:transparent;border:1px solid rgba(255,255,255,.14);border-radius:6px;
+    padding:.2rem .6rem;cursor:pointer;transition:.15s;
+  }
+  .copy:hover{color:#e7eef6;border-color:rgba(255,255,255,.3)}
+  .copy.ok{color:#4ade80;border-color:rgba(74,222,128,.5)}
+
+  /* ---------- table ---------- */
+  .tbl{width:100%;border-collapse:collapse;font-size:.90625rem;margin-top:.4rem}
+  .tbl th,.tbl td{text-align:left;padding:.75rem .9rem;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  .tbl th{color:var(--muted);font-weight:600;font-size:.8125rem;letter-spacing:.4px;text-transform:uppercase}
+  .tbl tr:last-child td{border-bottom:none}
+  .tbl-wrap{border:1px solid var(--line);border-radius:var(--radius);background:var(--card);overflow:auto}
+
+  .note{
+    border:1px solid var(--note-line);background:var(--note-bg);
+    border-radius:12px;padding:1rem 1.15rem;margin-top:1.1rem;font-size:.90625rem;color:var(--note-fg);
+  }
+  .note b{color:var(--amber)}
+  .note.ok{border-color:var(--ok-line);background:var(--ok-bg);color:var(--ok-fg)}
+  .note.ok b{color:var(--accent)}
+
+  /* ---------- faq ---------- */
+  details{
+    border:1px solid var(--line);border-radius:12px;background:var(--card);
+    padding:0 1.15rem;margin-bottom:.6rem;
+  }
+  details[open]{border-color:var(--line-hover)}
+  summary{
+    cursor:pointer;padding:.95rem 0;font-weight:600;font-size:.9375rem;list-style:none;
+    display:flex;align-items:center;gap:.6rem;
+  }
+  summary::-webkit-details-marker{display:none}
+  summary::before{content:"▸";color:var(--accent);transition:transform .18s;display:inline-block;flex:none}
+  details[open] summary::before{transform:rotate(90deg)}
+  details p{margin:0 0 1rem;color:var(--muted);font-size:.90625rem}
+
+  /* ---------- footer ---------- */
+  footer{border-top:1px solid var(--line-soft);padding:2.1rem 0 3rem;margin-top:2.5rem}
+  .foot{display:flex;flex-wrap:wrap;gap:1.1rem;align-items:center;justify-content:space-between;color:var(--muted);font-size:.84375rem}
+  .sig{display:inline-flex;align-items:center;gap:.5rem;font-weight:650;color:var(--fg)}
+  .sig .heart{color:#fb7185}
+  .foot-links{display:flex;gap:1.1rem;flex-wrap:wrap}
+  .foot-links a{color:var(--muted);text-decoration:none}
+  .foot-links a:hover{color:var(--accent-2)}
+
+  /* ---------- responsive ---------- */
+  @media(max-width:900px){
+    .hero{padding:3rem 0 1.5rem}
+    .hero-grid{grid-template-columns:1fr;gap:2.1rem}
+    .grid-3{grid-template-columns:repeat(2,1fr)}
+  }
+  @media(max-width:760px){
+    .nav-links{display:none}
+    .nav-links + .tools{margin-left:auto}
+  }
+  @media(max-width:640px){
+    .grid-3,.grid-2{grid-template-columns:1fr}
+  }
+  @media(prefers-reduced-motion:reduce){
+    *{transition:none!important;animation:none!important}
+    html{scroll-behavior:auto}
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="wrap">
+    <div class="brand"><div class="logo">&gt;_</div>rgf-portable</div>
+    <div class="nav-links">
+      <a href="#why">為什麼</a>
+      <a href="#features">功能</a>
+      <a href="#install">安裝</a>
+      <a href="#usage">用法</a>
+      <a href="#faq">常見問題</a>
+    </div>
+    <div class="tools">
+      <button class="tool" id="font-minus" type="button" title="縮小字體" aria-label="縮小字體">A<span class="glyph">−</span></button>
+      <button class="tool" id="font-plus" type="button" title="放大字體" aria-label="放大字體">A<span class="glyph">+</span></button>
+      <button class="tool" id="theme-toggle" type="button" title="切換深色／淺色主題" aria-label="切換深色或淺色主題" aria-pressed="false">
+        <span class="icon-sun" aria-hidden="true">☀</span><span class="icon-moon" aria-hidden="true">☾</span>
+      </button>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap">
+
+  <!-- ================= HERO ================= -->
+  <section class="hero">
+    <div class="hero-grid">
+      <div>
+        <div class="eyebrow"><span class="dot"></span>Windows x86_64 · 免安裝 · 免管理員權限</div>
+        <h1>把 <span class="mono">ripgrep</span> 搬進<br>沒有 admin 的電腦</h1>
+        <p class="lede">
+          一個 <strong>4 MB</strong> 的資料夾，內含 <strong>ripgrep 16.0.0</strong> 與 <strong>fzf 0.75.0</strong>。
+          雙擊 <strong>install.bat</strong>，八秒後你就有一個會模糊搜尋、會預覽上下文、
+          還自動跳過 <code>.gitignore</code> 的全文搜尋環境。
+        </p>
+        <div class="badges">
+          <span class="badge">ripgrep <b>16.0.0</b></span>
+          <span class="badge">fzf <b>0.75.0</b></span>
+          <span class="badge">約 <b>4</b> MB</span>
+          <span class="badge">PowerShell 5.1 / 7</span>
+          <span class="badge">MIT / Unlicense</span>
+        </div>
+        <div class="cta">
+          <a class="btn btn-primary" href="#install">▸ 三步驟開始</a>
+          <a class="btn btn-ghost" href="#usage">看用法</a>
+        </div>
+      </div>
+
+      <div class="term" aria-hidden="true">
+        <div class="term-bar"><span class="r"></span><span class="y"></span><span class="g"></span><span class="term-title">Windows PowerShell</span></div>
+        <pre><span class="p">PS C:\tools\rgf-portable&gt;</span> <span class="c">.\install.bat</span>
+<span class="o">[1/4] Copying files</span>
+<span class="o">[2/4] Configuring environment (PATH, profile, .bashrc)</span>
+<span class="o">      Added to user PATH: C:\Users\me\AppData\Local\rgf\bin</span>
+<span class="o">[4/4] Finished.</span>
+
+<span class="p">PS C:\repo&gt;</span> <span class="c">rgf handleUserLogin</span>
+ <span class="file">src/user_service.py</span>  <span class="hi">4:</span>def handleUserLogin(username, password):
+ <span class="file">src/utils.js</span>        <span class="hi">1:</span>const handleUserLogin = (user) =&gt; {
+<span class="p">PS C:\repo&gt;</span> <span class="cursor"></span></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= WHY ================= -->
+  <section id="why">
+    <div class="sec-head">
+      <p class="kicker">The problem</p>
+      <h2>grep 不是不好，是被預設行為拖累</h2>
+      <p>在專案根目錄跑 <code>grep -r</code>，你會連 <code>node_modules</code>、<code>.git</code>、打包後的 <code>.min.js</code> 一起掃。慢，而且輸出噪音大到看不見答案。</p>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead><tr><th>情境</th><th>傳統做法</th><th>rgf-portable</th></tr></thead>
+        <tbody>
+          <tr><td>找一個函式在哪</td><td><code>grep -r --exclude-dir=node_modules ...</code> 參數背不完</td><td><code>rg handleUserLogin</code>，預設就跳過</td></tr>
+          <tr><td>不確定關鍵字怎麼拼</td><td>只能反覆重打 grep</td><td><code>rgf</code> 互動式模糊比對，右側即時預覽</td></tr>
+          <tr><td>找檔案但忘了路徑</td><td>一層一層 <code>dir</code></td><td><code>rgo</code> 全專案模糊選檔，Enter 開編輯器</td></tr>
+          <tr><td>公司電腦不能裝軟體</td><td>無解</td><td>整包放在使用者資料夾，不需要 admin</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ================= FEATURES ================= -->
+  <section id="features">
+    <div class="sec-head">
+      <p class="kicker">What you get</p>
+      <h2>六個你每天都會用到的能力</h2>
+    </div>
+    <div class="grid grid-3">
+      <div class="card">
+        <div class="ico">⚡</div>
+        <h3>快到不用等</h3>
+        <p>Rust 寫的 <code>rg</code>，在大型專案裡通常是 <code>grep -r</code> 的數倍到數十倍速度。</p>
+      </div>
+      <div class="card">
+        <div class="ico">🧠</div>
+        <h3>聰明的預設值</h3>
+        <p>自動尊重 <code>.gitignore</code>、跳過隱藏檔與二進位檔。想連它們一起搜，再加 <code>-uu</code>。</p>
+      </div>
+      <div class="card">
+        <div class="ico">🔎</div>
+        <h3>rgf：搜尋 + 選擇</h3>
+        <p><code>rg</code> 找出行，<code>fzf</code> 讓你上下挑，右側即時預覽該行前後 10 行。</p>
+      </div>
+      <div class="card">
+        <div class="ico">📂</div>
+        <h3>rgo：選檔就開</h3>
+        <p>全專案檔案清單丟給 fzf 多選，Enter 直接丟進 VS Code（沒有就退回 notepad）。</p>
+      </div>
+      <div class="card">
+        <div class="ico">🎛️</div>
+        <h3>Git Bash 快速鍵</h3>
+        <p><code>Ctrl-T</code> 選檔、<code>Ctrl-R</code> 搜歷史、<code>Alt-C</code> 換目錄、<code>**</code>+Tab 補全。</p>
+      </div>
+      <div class="card">
+        <div class="ico">🧳</div>
+        <h3>真的可以帶走</h3>
+        <p>不寫系統目錄、不裝服務。整包刪掉就乾淨了，<code>uninstall.bat</code> 還會幫你還原設定。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= INSTALL ================= -->
+  <section id="install">
+    <div class="sec-head">
+      <p class="kicker">Get started</p>
+      <h2>三步驟，不需要管理員</h2>
+      <p>解壓縮到任何地方（USB、桌面、<code>C:\tools</code> 都行），路徑有空白或中文也支援。</p>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <h3>解壓並雙擊 install.bat</h3>
+        <p>檔案會複製到 <code>%LOCALAPPDATA%\rgf</code>，並自動設定好 PATH 與 PowerShell profile。</p>
+      </div>
+      <div class="step">
+        <h3>重開一個終端機</h3>
+        <p>PATH 要新視窗才生效。之後每個新開的 PowerShell 都會自動載入 <code>rgf</code> 與 <code>rgo</code>。</p>
+      </div>
+      <div class="step">
+        <h3>驗證</h3>
+        <p>打 <code>rg --version</code>、<code>fzf --version</code>，然後 <code>rgf TODO</code> 開始用。</p>
+      </div>
+    </div>
+
+    <div class="code">
+      <div class="code-hd"><span>快速驗證</span><button class="copy" data-copy="rg --version&#10;fzf --version&#10;rgf TODO">複製</button></div>
+      <pre>rg --version        <span class="cmt"># ripgrep 16.0.0</span>
+fzf --version       <span class="cmt"># 0.75.0</span>
+rgf TODO            <span class="cmt"># 互動搜尋：上下選、右側預覽、Enter 印出 檔名:行:欄</span></pre>
+    </div>
+
+    <div class="note">
+      <b>裝在別的位置？</b> 先開 cmd 設定再執行：<code>set RGF_INSTALL_DIR=D:\tools\rgf</code> 然後跑 <code>install.bat</code>。
+      想移除就執行 <code>%LOCALAPPDATA%\rgf\uninstall.bat</code>，它會把 PATH、profile、<code>.bashrc</code> 還原成安裝前的樣子。
+    </div>
+  </section>
+
+  <!-- ================= USAGE ================= -->
+  <section id="usage">
+    <div class="sec-head">
+      <p class="kicker">Daily use</p>
+      <h2>你會一直用到的那些指令</h2>
+    </div>
+
+    <div class="grid grid-2">
+      <div>
+        <div class="code">
+          <div class="code-hd"><span>ripgrep — 搜尋</span><button class="copy" data-copy="rg handleUserLogin&#10;rg -w handleUserLogin&#10;rg -i todo&#10;rg -F &quot;pd.read_csv(&quot;&#10;rg &quot;TODO&quot; -t py&#10;rg -C 3 error_handler&#10;rg -l error_handler&#10;rg --files">複製</button></div>
+          <pre>rg handleUserLogin      <span class="cmt"># 遞迴搜尋，自動跳過 .gitignore</span>
+rg -w handleUserLogin   <span class="cmt"># 只匹配完整單字</span>
+rg -i todo              <span class="cmt"># 忽略大小寫</span>
+rg -F "pd.read_csv("    <span class="cmt"># 純文字，不解析正則</span>
+rg "TODO" -t py         <span class="cmt"># 只搜 Python</span>
+rg -C 3 error_handler   <span class="cmt"># 前後 3 行上下文</span>
+rg -l error_handler     <span class="cmt"># 只列檔名</span>
+rg --files              <span class="cmt"># 列出會被搜的檔案（很快的 find）</span></pre>
+        </div>
+      </div>
+      <div>
+        <div class="code">
+          <div class="code-hd"><span>rgf / rgo / fzf</span><button class="copy" data-copy="rgf handleUserLogin&#10;rgf TODO ./src&#10;rgo&#10;rg --files | fzf&#10;rg --files | fzf -m">複製</button></div>
+          <pre>rgf handleUserLogin     <span class="cmt"># 互動搜尋 + 右側預覽</span>
+rgf TODO ./src          <span class="cmt"># 限定目錄</span>
+rgo                     <span class="cmt"># 選檔 → 用編輯器開</span>
+rg --files | fzf        <span class="cmt"># 自己組：挑檔案</span>
+rg --files | fzf -m     <span class="cmt"># 多選（Tab 標記）</span></pre>
+        </div>
+        <div class="code">
+          <div class="code-hd"><span>Git Bash 快速鍵</span></div>
+          <pre><span class="hi">Ctrl-T</span>  在命令列選檔案，路徑自動貼上
+<span class="hi">Ctrl-R</span>  模糊搜尋歷史指令
+<span class="hi">Alt-C</span>   模糊選目錄並 cd 進去
+<span class="hi">**</span>+Tab  路徑補全</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= INSIDE ================= -->
+  <section id="inside">
+    <div class="sec-head">
+      <p class="kicker">Transparency</p>
+      <h2>install.bat 到底改了什麼</h2>
+      <p>全部只動「目前使用者」範圍，不寫系統機碼、不裝服務、不需要 admin。移除時逐位元組還原。</p>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead><tr><th>項目</th><th>動作</th></tr></thead>
+        <tbody>
+          <tr><td>檔案</td><td>複製到 <code>%LOCALAPPDATA%\rgf</code></td></tr>
+          <tr><td>使用者 PATH</td><td>加上 <code>%LOCALAPPDATA%\rgf\bin</code>（已存在就略過，不重複加）</td></tr>
+          <tr><td>PowerShell profile</td><td>在 5.1 與 7 的 profile 各加一段被註解標記圍住的載入指令</td></tr>
+          <tr><td>Git Bash</td><td>若偵測到 Git，在 <code>~/.bashrc</code> 加上同樣標記的一段</td></tr>
+          <tr><td>執行原則</td><td>只有在目前帳號是 <code>Restricted</code> 時才改成 <code>RemoteSigned</code>（可還原）</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ================= FAQ ================= -->
+  <section id="faq">
+    <div class="sec-head">
+      <p class="kicker">FAQ</p>
+      <h2>常見問題</h2>
+    </div>
+
+    <details>
+      <summary>裝完打 rgf 說「無法將 'rgf' 字詞辨識為 Cmdlet、函式…」</summary>
+      <p>九成是還沒重開終端機。再來用 <code>$PROFILE</code> 確認 profile 路徑，並用 <code>Get-ExecutionPolicy -List</code> 看 <code>MachinePolicy</code> 是否被公司群組原則鎖成 <code>AllSigned</code>／<code>Restricted</code> —— 若是，PowerShell 不會載入任何 profile 腳本，改用純批次的 <code>rgf.cmd</code>（在 <code>%LOCALAPPDATA%\rgf\bin</code>），或請 IT 協助。</p>
+    </details>
+
+    <details>
+      <summary>打 rg 說找不到指令</summary>
+      <p>PATH 只對「新開的」視窗生效。直接打完整路徑 <code>%LOCALAPPDATA%\rgf\bin\rg.exe</code> 可以確認檔案在不在。</p>
+    </details>
+
+    <details>
+      <summary>公司防毒把 rg.exe / fzf.exe 隔離了</summary>
+      <p>這兩個都是知名的開源專案（BurntSushi/ripgrep、junegunn/fzf）。授權原文放在 <code>licenses\</code>，可以連同雜湊一起送 IT 走白名單流程。</p>
+    </details>
+
+    <details>
+      <summary>想改 ripgrep 的預設參數</summary>
+      <p>編輯 <code>%LOCALAPPDATA%\rgf\share\ripgreprc</code>，一行一個參數，例如加上 <code>--max-columns=200</code>。目前預設是 <code>--smart-case</code>、<code>--max-columns=150</code>、<code>--heading</code>。</p>
+    </details>
+
+    <details>
+      <summary>rgo 開起來不是我想用的編輯器</summary>
+      <p>預設順序是 <code>code</code> → <code>code-insiders</code> → <code>notepad</code>。要換成 nvim 之類的，改 <code>share\ripgrep-fzf.ps1</code> 裡 <code>rgo</code> 的最後幾行。</p>
+    </details>
+
+    <details>
+      <summary>為什麼 PowerShell 的 Ctrl-R 不是 fzf？</summary>
+      <p>fzf 原生只提供 bash / zsh / fish 的 shell 整合，PowerShell 需要額外的 PSFzf 模組。本套件刻意不裝（避免改動你的 Ctrl-R 行為），所以 PowerShell 裡請用 <code>rgf</code> 這個明確指令；Git Bash 才有 <code>Ctrl-T</code> / <code>Ctrl-R</code> / <code>Alt-C</code>。</p>
+    </details>
+  </section>
+
+  <!-- ================= LICENSE ================= -->
+  <section id="license">
+    <div class="sec-head">
+      <p class="kicker">Credits</p>
+      <h2>授權與致謝</h2>
+    </div>
+    <div class="grid grid-2">
+      <div class="card">
+        <h3>ripgrep 16.0.0</h3>
+        <p>© Andrew Gallant · MIT 或 Unlicense 雙授權 · <code>licenses\ripgrep-*</code><br>
+        <a href="https://github.com/BurntSushi/ripgrep" style="color:var(--blue)">github.com/BurntSushi/ripgrep</a></p>
+      </div>
+      <div class="card">
+        <h3>fzf 0.75.0</h3>
+        <p>© Junegunn Choi · MIT 授權 · <code>licenses\fzf-LICENSE.txt</code><br>
+        <a href="https://github.com/junegunn/fzf" style="color:var(--blue)">github.com/junegunn/fzf</a></p>
+      </div>
+    </div>
+    <div class="note ok">
+      <b>外包裝與整合設定</b>：安裝腳本、PowerShell / Bash 整合、預覽工具與這一頁介紹，皆可自由修改與再散布。<br>
+      本套件由 <b>乙仔</b> 整理打包 —— Built with ❤️ by 乙仔
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <div class="sig">Built with <span class="heart">❤️</span> by 乙仔</div>
+    <div class="foot-links">
+      <a href="#install">安裝</a>
+      <a href="#usage">用法</a>
+      <a href="#faq">常見問題</a>
+      <span>v2026-11-24</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+/* ============ 主題切換 ============ */
+(function () {
+  var root = document.documentElement;
+  var btn = document.getElementById('theme-toggle');
+  if (!btn) return;
+
+  function sync() {
+    var light = root.getAttribute('data-theme') === 'light';
+    btn.setAttribute('aria-pressed', light ? 'true' : 'false');
+    btn.setAttribute('title', light ? '切換為深色主題' : '切換為淺色主題');
+  }
+
+  btn.addEventListener('click', function () {
+    var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('rgf:theme', next); } catch (e) {}
+    sync();
+  });
+
+  sync();
+})();
+
+/* ============ 字體放大／縮小 ============ */
+(function () {
+  var root = document.documentElement;
+  var MIN = 0.8, MAX = 1.4, STEP = 0.1;
+  var minus = document.getElementById('font-minus');
+  var plus = document.getElementById('font-plus');
+  if (!minus || !plus) return;
+
+  function current() {
+    var v = parseFloat(getComputedStyle(root).getPropertyValue('--fs'));
+    if (isNaN(v)) v = 1;
+    return Math.min(MAX, Math.max(MIN, Math.round(v * 100) / 100));
+  }
+
+  function apply(v) {
+    v = Math.round(Math.min(MAX, Math.max(MIN, v)) * 100) / 100;
+    root.style.setProperty('--fs', v.toFixed(2));
+    try { localStorage.setItem('rgf:font', v.toFixed(2)); } catch (e) {}
+    minus.disabled = v <= MIN + 0.001;
+    plus.disabled = v >= MAX - 0.001;
+    var pct = Math.round(v * 100) + '%';
+    minus.title = '縮小字體（目前 ' + pct + '）';
+    plus.title = '放大字體（目前 ' + pct + '）';
+  }
+
+  minus.addEventListener('click', function () { apply(current() - STEP); });
+  plus.addEventListener('click', function () { apply(current() + STEP); });
+
+  apply(current());
+
+  /* Ctrl + / Ctrl - 也可以調字級（不影響 Ctrl+0 瀏覽器預設） */
+  document.addEventListener('keydown', function (e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (e.key === '+' || e.key === '=') { e.preventDefault(); apply(current() + STEP); }
+    else if (e.key === '-' || e.key === '_') { e.preventDefault(); apply(current() - STEP); }
+  });
+})();
+
+/* ============ 複製按鈕 ============ */
+(function () {
+  function fallback(text, done) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { /* 忽略 */ }
+    document.body.removeChild(ta);
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.copy'), function (btn) {
+    btn.addEventListener('click', function () {
+      var text = btn.getAttribute('data-copy') || '';
+      var done = function () {
+        btn.textContent = '已複製';
+        btn.classList.add('ok');
+        setTimeout(function () { btn.textContent = '複製'; btn.classList.remove('ok'); }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { fallback(text, done); });
+      } else {
+        fallback(text, done);
+      }
+    });
+  });
+})();
+</script>
+
+</body>
+</html>
